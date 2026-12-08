@@ -8,6 +8,10 @@
 
 ###################################################
 
+# Dataset definition
+
+###################################################
+
 from ehrql import create_dataset
 from ehrql.tables.tpp import (
     patients, 
@@ -16,18 +20,85 @@ from ehrql.tables.tpp import (
     medications
 )
 
-# this is a function to create a dataset - it should always be called dataset and it defines the patients and variables you want
+# Taken from https://docs.opensafely.org/ehrql/how-to/codelists/
+from codelists import antidepressant_codelist, my_codelist2
+
+###################################################
+
+# Dataset definition
+
+###################################################
+
+# Study start and end dates
+study_start = "2019-02-01"
+study_end = "2025-12-31"
+
+# First antidepressant prescription date for each patient within the study period
+# Taken from https://docs.opensafely.org/ehrql/how-to/examples/#medications
+dataset.first_antidepressant_prescription_date = medications.where(
+        medications.dmd_code.is_in(antidepressant_codelist)
+).where(
+        medications.date.is_on_or_after(study_start) & medications.date.is_on_or_before(study_end)
+).sort_by(
+        medications.date
+).first_for_patient().date
+dataset.define_population(patients.exists_for_patient()) #is it ok to have this command in twice? I wasn't sure how to include this criteria later
+
+# Date of birth & age
+dataset.date_of_birth = patients.date_of_birth
+dataset.age = patients.age_on(first_antidepressant_prescription_date)
+
+# Aged 12 or over at first Rx
+aged_12_or_over = dataset.age >= 12
+
+# check patient was registered at index date and for 1 year prior to index date, and that they have >1 day of follow-up in the study period
+was_registered_for_12m_at_index = (
+  practice.registrations.where(practice_registrations.start_date.is_on_or_before(dataset.first_antidepressant_prescription_date - years(1)))
+    ).except_where(
+        practice_registrations.end_date.is_on_or_before(dataset.first_antidepressant_prescription_date)
+    .exists_for_patient()
+    )
+
+# check death date is after index date or null
+alive_at_index = (
+    (dataset.death_date.is_null()) | (dataset.death_date > dataset.first_antidepressant_prescription_date)
+)
+
+inclusion_criteria = aged_12_or_over & was_registered_for_12m_at_index & alive_at_index
+
+# function to create a dataset 
 dataset = create_dataset()
+dataset.define_population(inclusion_criteria)
+    
+################################################################
 
-index_date = "2019-02-01"
+# Add variables to the dataset
 
-has_registration = practice_registrations.for_patient_on(
-    index_date
-).exists_for_patient()
-
-# this sits within the create dataset function and defines conditions the population must meet
-dataset.define_population(has_registration)
-
+################################################################
 # adds a variable to the dataset
 dataset.sex = patients.sex
 
+
+
+
+
+## Define index date
+  index_date = campaign_start,
+
+  population = patients.satisfying(
+    """
+    age >= 12 AND age < 110
+    AND NOT has_died
+    AND covid_test_positive
+    AND registered_treated 
+    AND NOT 
+        (remdesivir
+        OR
+        casirivimab
+        )
+    """,
+    
+    registered_treated = patients.registered_as_of("date_treated"),  
+  )
+# ensure the registration period is continuous
+return practice_registrations.spanning(date, date).exists_for_patient()
