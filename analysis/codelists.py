@@ -11,5 +11,5 @@ from ehrql import codelist_from_csv
 antidepressant_codelist = codelist_from_csv(
     "codelists/test_AD.csv",
     column="dmdcode",
-    drug = "drug"
+#    category_column= "drug"
 )

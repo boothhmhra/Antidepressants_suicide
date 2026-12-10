@@ -12,7 +12,7 @@
 
 ###################################################
 
-from ehrql import create_dataset
+from ehrql import create_dataset, years
 from ehrql.tables.tpp import (
     patients, 
     practice_registrations, 
@@ -21,7 +21,7 @@ from ehrql.tables.tpp import (
 )
 
 # Taken from https://docs.opensafely.org/ehrql/how-to/codelists/
-from codelists import test_AD
+from codelists import antidepressant_codelist
 
 ###################################################
 
@@ -33,41 +33,55 @@ from codelists import test_AD
 study_start = "2019-02-01"
 study_end = "2025-12-31"
 
+dataset = create_dataset()
+dataset.configure_dummy_data(population_size=1000)
+
 # First antidepressant prescription date for each patient within the study period
 # Taken from https://docs.opensafely.org/ehrql/how-to/examples/#medications
 dataset.first_antidepressant_prescription_date = medications.where(
-        medications.dmd_code.is_in(test_AD)
+        medications.dmd_code.is_in(antidepressant_codelist)
 ).where(
         medications.date.is_on_or_after(study_start) & medications.date.is_on_or_before(study_end)
 ).sort_by(
         medications.date
 ).first_for_patient().date
-dataset.define_population(patients.exists_for_patient()) #is it ok to have this command in twice? I wasn't sure how to include this criteria later
 
 # Date of birth & age
 dataset.date_of_birth = patients.date_of_birth
-dataset.age = patients.age_on(first_antidepressant_prescription_date)
+dataset.age_at_index = patients.age_on(dataset.first_antidepressant_prescription_date)
 
 # Aged 12 or over at first Rx
-aged_12_or_over = dataset.age >= 12
+aged_12_or_over = dataset.age_at_index >= 12
 
 # check patient was registered at index date and for 1 year prior to index date, and that they have >1 day of follow-up in the study period
 was_registered_for_12m_at_index = (
-  practice.registrations.where(practice_registrations.start_date.is_on_or_before(dataset.first_antidepressant_prescription_date - years(1)))
-    ).except_where(
-        practice_registrations.end_date.is_on_or_before(dataset.first_antidepressant_prescription_date)
-    .exists_for_patient()
+    practice_registrations
+    .where(
+        practice_registrations.start_date.is_on_or_before(
+            dataset.first_antidepressant_prescription_date - years(1)
+        )
     )
+    .where(
+        practice_registrations.end_date.is_after(
+            dataset.first_antidepressant_prescription_date
+        )
+        | practice_registrations.end_date.is_null()
+    )
+    .exists_for_patient()
+)
 
 # check death date is after index date or null
+
+dataset.death_date = ons_deaths.date
+
 alive_at_index = (
-    (dataset.death_date.is_null()) | (dataset.death_date > dataset.first_antidepressant_prescription_date)
+    (dataset.death_date.is_null()) 
+    | (dataset.death_date > dataset.first_antidepressant_prescription_date)
 )
 
 inclusion_criteria = aged_12_or_over & was_registered_for_12m_at_index & alive_at_index
 
 # function to create a dataset 
-dataset = create_dataset()
 dataset.define_population(inclusion_criteria)
     
 ################################################################
