@@ -1,5 +1,12 @@
 version: '5.0'
 
+from ehrql import codelist_from_csv
+
+test_AD = codelist_from_csv(
+    "codelists/test_AD.csv",
+    column="dmdcode"
+)
+
 actions:
   generate_dataset:
     run: ehrql:v1 generate-dataset analysis/dataset_definition.py --output output/dataset.csv.gz
