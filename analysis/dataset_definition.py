@@ -21,7 +21,7 @@ from ehrql.tables.tpp import (
 )
 
 # Taken from https://docs.opensafely.org/ehrql/how-to/codelists/
-from codelists import antidepressant_codelist, my_codelist2
+from codelists import test_AD
 
 ###################################################
 
@@ -36,7 +36,7 @@ study_end = "2025-12-31"
 # First antidepressant prescription date for each patient within the study period
 # Taken from https://docs.opensafely.org/ehrql/how-to/examples/#medications
 dataset.first_antidepressant_prescription_date = medications.where(
-        medications.dmd_code.is_in(antidepressant_codelist)
+        medications.dmd_code.is_in(test_AD)
 ).where(
         medications.date.is_on_or_after(study_start) & medications.date.is_on_or_before(study_end)
 ).sort_by(
@@ -83,22 +83,22 @@ dataset.sex = patients.sex
 
 
 ## Define index date
-  index_date = campaign_start,
+#   index_date = campaign_start,
 
-  population = patients.satisfying(
-    """
-    age >= 12 AND age < 110
-    AND NOT has_died
-    AND covid_test_positive
-    AND registered_treated 
-    AND NOT 
-        (remdesivir
-        OR
-        casirivimab
-        )
-    """,
+#   population = patients.satisfying(
+#     """
+#     age >= 12 AND age < 110
+#     AND NOT has_died
+#     AND covid_test_positive
+#     AND registered_treated 
+#     AND NOT 
+#         (remdesivir
+#         OR
+#         casirivimab
+#         )
+#     """,
     
-    registered_treated = patients.registered_as_of("date_treated"),  
-  )
-# ensure the registration period is continuous
-return practice_registrations.spanning(date, date).exists_for_patient()
+#     registered_treated = patients.registered_as_of("date_treated"),  
+#   )
+# # ensure the registration period is continuous
+# return practice_registrations.spanning(date, date).exists_for_patient()
