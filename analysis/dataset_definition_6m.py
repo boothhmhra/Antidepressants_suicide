@@ -38,22 +38,31 @@ dataset.configure_dummy_data(population_size=1000)
 
 # First antidepressant prescription date for each patient within the study period
 # Taken from https://docs.opensafely.org/ehrql/how-to/examples/#medications
-dataset.first_antidepressant_prescription_date = medications.where(
+# First antidepressant prescription within the study period
+first_antidepressant = (
+    medications
+    .where(
         medications.dmd_code.is_in(antidepressant_codelist)
-).where(
-        medications.date.is_on_or_after(study_start) & medications.date.is_on_or_before(study_end)
-).sort_by(
-        medications.date
-).first_for_patient().date
+    )
+    .where(
+        medications.date.is_on_or_after(study_start) &
+        medications.date.is_on_or_before(study_end)
+    )
+    .sort_by(medications.date)
+    .first_for_patient()
+)
 
-# Index drug variable
-dataset.index_drug = dataset.first_antidepressant_prescription_date.dmd_code.to_category(
+# Date of first antidepressant prescription
+dataset.index_date = first_antidepressant.date
+
+# Drug prescribed on that date
+dataset.index_drug = first_antidepressant.dmd_code.to_category(
     antidepressant_codelist
 )
 
 # Date of birth & age
 dataset.date_of_birth = patients.date_of_birth
-dataset.age_at_index = patients.age_on(dataset.first_antidepressant_prescription_date)
+dataset.age_at_index = patients.age_on(dataset.index_date)
 
 # Aged 12 or over at first Rx
 aged_12_or_over = dataset.age_at_index >= 12
@@ -63,12 +72,12 @@ was_registered_for_12m_at_index = (
     practice_registrations
     .where(
         practice_registrations.start_date.is_on_or_before(
-            dataset.first_antidepressant_prescription_date - years(1)
+            dataset.index_date - years(1)
         )
     )
     .where(
         practice_registrations.end_date.is_after(
-            dataset.first_antidepressant_prescription_date
+            dataset.index_date
         )
         | practice_registrations.end_date.is_null()
     )
@@ -80,17 +89,14 @@ dataset.death_date = ons_deaths.date
 
 alive_at_index = (
     (dataset.death_date.is_null()) 
-    | (dataset.death_date > dataset.first_antidepressant_prescription_date)
+    | (dataset.death_date > dataset.index_date)
 )
 
 # Add numerator variable for suicide deaths
-dataset.suicide_death = ons_deaths.where(
+dataset.suicide_death = (
     ons_deaths.underlying_cause_of_death.is_in(suicide_codelist)
-).where(
-    dataset.death_date.is_after(dataset.first_antidepressant_prescription_date) & 
-    dataset.death_date.is_on_or_before(dataset.first_antidepressant_prescription_date + months(6)
-    )
-.exists_for_patient()
+    & ons_deaths.date.is_after(dataset.index_date) 
+    & ons_deaths.date.is_on_or_before(dataset.index_date + months(6))
 )
 
 inclusion_criteria = aged_12_or_over & was_registered_for_12m_at_index & alive_at_index
@@ -102,17 +108,20 @@ dataset.define_population(inclusion_criteria)
 dataset.sex = patients.sex
 
 # Add most recent antidepressant prescription date and type for each patient within the risk period
-dataset.last_antidepressant_prescription_date = medications.where(
+last_antidepressant = (
+    medications
+    .where(
         medications.dmd_code.is_in(antidepressant_codelist)
 ).where(
-        medications.date.is_after(dataset.first_antidepressant_prescription_date) 
-        & medications.date.is_on_or_before(dataset.first_antidepressant_prescription_date + months(6))
+        medications.date.is_after(dataset.index_date) 
+        & medications.date.is_on_or_before(dataset.index_date + months(6))
 ).sort_by(
         medications.date
-).last_for_patient().date
+).last_for_patient()
+)
 
 # Last drug variable
-dataset.last_drug = dataset.last_antidepressant_prescription_date.dmd_code.to_category(
+dataset.last_drug = last_antidepressant.dmd_code.to_category(
     antidepressant_codelist
 )
 
