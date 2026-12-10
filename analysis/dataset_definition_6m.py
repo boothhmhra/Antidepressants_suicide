@@ -12,7 +12,7 @@
 
 ###################################################
 
-from ehrql import create_dataset, years
+from ehrql import create_dataset, years, months
 from ehrql.tables.tpp import (
     patients, 
     practice_registrations, 
@@ -21,7 +21,7 @@ from ehrql.tables.tpp import (
 )
 
 # Taken from https://docs.opensafely.org/ehrql/how-to/codelists/
-from codelists import antidepressant_codelist
+from codelists import antidepressant_codelist, suicide_codelist
 
 ###################################################
 
@@ -45,6 +45,11 @@ dataset.first_antidepressant_prescription_date = medications.where(
 ).sort_by(
         medications.date
 ).first_for_patient().date
+
+# Index drug variable
+dataset.index_drug = dataset.first_antidepressant_prescription_date.dmd_code.to_category(
+    antidepressant_codelist
+)
 
 # Date of birth & age
 dataset.date_of_birth = patients.date_of_birth
@@ -70,8 +75,7 @@ was_registered_for_12m_at_index = (
     .exists_for_patient()
 )
 
-# check death date is after index date or null
-
+# check death date is after index date or null, and add date to dataset
 dataset.death_date = ons_deaths.date
 
 alive_at_index = (
@@ -79,40 +83,39 @@ alive_at_index = (
     | (dataset.death_date > dataset.first_antidepressant_prescription_date)
 )
 
+# Add numerator variable for suicide deaths
+dataset.suicide_death = ons_deaths.where(
+    ons_deaths.underlying_cause_of_death.is_in(suicide_codelist)
+).where(
+    dataset.death_date.is_after(dataset.first_antidepressant_prescription_date) & 
+    dataset.death_date.is_on_or_before(dataset.first_antidepressant_prescription_date + months(6)
+    )
+.exists_for_patient()
+)
+
 inclusion_criteria = aged_12_or_over & was_registered_for_12m_at_index & alive_at_index
 
 # function to create a dataset 
 dataset.define_population(inclusion_criteria)
     
-################################################################
-
-# Add variables to the dataset
-
-################################################################
-# adds a variable to the dataset
+# add patient sex to the dataset
 dataset.sex = patients.sex
 
+# Add most recent antidepressant prescription date and type for each patient within the risk period
+dataset.last_antidepressant_prescription_date = medications.where(
+        medications.dmd_code.is_in(antidepressant_codelist)
+).where(
+        medications.date.is_after(dataset.first_antidepressant_prescription_date) 
+        & medications.date.is_on_or_before(dataset.first_antidepressant_prescription_date + months(6))
+).sort_by(
+        medications.date
+).last_for_patient().date
 
+# Last drug variable
+dataset.last_drug = dataset.last_antidepressant_prescription_date.dmd_code.to_category(
+    antidepressant_codelist
+)
 
-
-
-## Define index date
-#   index_date = campaign_start,
-
-#   population = patients.satisfying(
-#     """
-#     age >= 12 AND age < 110
-#     AND NOT has_died
-#     AND covid_test_positive
-#     AND registered_treated 
-#     AND NOT 
-#         (remdesivir
-#         OR
-#         casirivimab
-#         )
-#     """,
-    
-#     registered_treated = patients.registered_as_of("date_treated"),  
-#   )
-# # ensure the registration period is continuous
-# return practice_registrations.spanning(date, date).exists_for_patient()
+# Classify patients at the end of the risk period
+# Exposed
+# dataset.exposed = 
