@@ -12,7 +12,7 @@
 
 ###################################################
 
-from ehrql import create_dataset, years, months
+from ehrql import create_dataset, years, months, days
 from ehrql.tables.tpp import (
     patients, 
     practice_registrations, 
@@ -34,7 +34,7 @@ study_start = "2019-02-01"
 study_end = "2025-12-31"
 
 dataset = create_dataset()
-dataset.configure_dummy_data(population_size=1000)
+dataset.configure_dummy_data(population_size=100)
 
 # First antidepressant prescription date for each patient within the study period
 # Taken from https://docs.opensafely.org/ehrql/how-to/examples/#medications
@@ -125,6 +125,42 @@ dataset.last_drug = last_antidepressant.dmd_code.to_category(
     antidepressant_codelist
 )
 
-# Classify patients at the end of the risk period
+# Classify patients' treatment status at the end of the risk period
+# Discontinued
+dataset.discontinued = ~(
+    medications.where(
+       medications.dmd_code.is_in(antidepressant_codelist) &
+       medications.date.is_on_or_between(dataset.index_date + months(6) - days(60), 
+                                         dataset.index_date + months(6)) 
+    ).exists_for_patient() 
+) # Need to amend for fluoxetine...
 # Exposed
-# dataset.exposed = 
+dataset.exposed = (
+    medications.where(
+       medications.dmd_code.is_in(antidepressant_codelist) &
+       medications.date.is_on_or_between(dataset.index_date + months(6) - days(60), 
+                                         dataset.index_date + months(6))
+    ).exists_for_patient()
+    & (dataset.index_drug == dataset.last_drug)
+)
+# Switched
+dataset.switched = (
+    medications.where(
+       medications.dmd_code.is_in(antidepressant_codelist) &
+       medications.date.is_on_or_between(dataset.index_date + months(6) - days(60), 
+                                         dataset.index_date + months(6))
+    ).exists_for_patient()
+    & (dataset.index_drug ~= dataset.last_drug)
+)
+
+# Censored
+dataset.censored = (
+    .where(
+        practice_registrations.end_date.is_on_or_before(
+            dataset.index_date + months(6)
+        ).exists_for_patient()
+        | (ons_deaths.date.is_on_or_before(dataset.index_date + months(6))
+           & dataset.suicide_death = False)
+         
+
+   
