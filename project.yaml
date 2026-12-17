@@ -10,6 +10,10 @@ test_AD = codelist_from_csv(
 actions:
   generate_dataset:
     run: ehrql:v1 generate-dataset analysis/dataset_definition_6m.py --output output/dataset.csv.gz
+    --output output/dataset_6m.csv
+    --
+    --study_start = "2019-02-01"
+    --study_end = "2025-12-31"
     outputs:
       highly_sensitive:
         dataset: output/dataset.csv.gz
