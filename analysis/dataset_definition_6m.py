@@ -28,10 +28,13 @@ from codelists import antidepressant_codelist, suicide_codelist
 # Dataset definition
 
 ###################################################
-# Read parameters from .yaml
+# Read parameters from .yaml - to add in once code is complete
 # Study start and end dates
-study_start = get_parameter("study_start")
-study_end = get_parameter("study_start")
+# study_start = get_parameter("study_start")
+# study_end = get_parameter("study_start")
+# Remove once code is ready
+study_start = "2019-02-01"
+study_end = "2025-12-31"
 
 dataset = create_dataset()
 dataset.configure_dummy_data(population_size=100)
@@ -150,7 +153,7 @@ dataset.switched = (
        medications.date.is_on_or_between(dataset.index_date + months(6) - days(60), 
                                          dataset.index_date + months(6))
     ).exists_for_patient()
-    & (dataset.index_drug ~= dataset.last_drug)
+    & (dataset.index_drug != dataset.last_drug)
 )
 
 # Censored
@@ -166,19 +169,16 @@ registration_ended = (
 )
 
 non_suicide_death = (
-    ons_deaths
-    .where(
-        ons_deaths.date.is_on_or_between(
-            dataset.index_date,
-            dataset.index_date + months(6)
+    ons_deaths.date.is_on_or_between(
+        dataset.index_date,
+        dataset.index_date + months(6)
         )
-    )
-    .exists_for_patient()
     & (dataset.suicide_death == False)
 )
 
 dataset.censored = registration_ended | non_suicide_death
 
+# Classify suicide events, creating numerator
 
          
 

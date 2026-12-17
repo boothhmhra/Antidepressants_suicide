@@ -15,6 +15,7 @@ antidepressant_codelist = codelist_from_csv(
 )
 
 suicide_codelist = codelist_from_csv(
-    "codelists/test_suicide_codelist.csv",
-    column = "code",
+    "codelists/suicide_codelist.csv",
+    column = "icdcode",
+    category_column="concept"
 )
