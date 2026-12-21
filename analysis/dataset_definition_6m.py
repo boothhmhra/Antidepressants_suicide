@@ -67,8 +67,8 @@ dataset.index_drug = first_antidepressant.dmd_code.to_category(
 dataset.date_of_birth = patients.date_of_birth
 dataset.age_at_index = patients.age_on(dataset.index_date)
 
-# Aged 12 or over at first Rx
-aged_12_or_over = dataset.age_at_index >= 12
+# Aged 10 or over at first Rx
+aged_10_or_over = dataset.age_at_index >= 10
 
 # check patient was registered at index date and for 1 year prior to index date, and that they have >1 day of follow-up in the study period
 was_registered_for_12m_at_index = (
@@ -95,20 +95,39 @@ alive_at_index = (
     | (dataset.death_date > dataset.index_date)
 )
 
-# Add numerator variable for suicide deaths
-dataset.suicide_death = (
-    ons_deaths.underlying_cause_of_death.is_in(suicide_codelist)
-    & ons_deaths.date.is_after(dataset.index_date) 
-    & ons_deaths.date.is_on_or_before(dataset.index_date + months(6))
-)
 
-inclusion_criteria = aged_12_or_over & was_registered_for_12m_at_index & alive_at_index
+
+inclusion_criteria = aged_10_or_over & was_registered_for_12m_at_index & alive_at_index
 
 # function to create a dataset 
 dataset.define_population(inclusion_criteria)
     
 # add patient sex to the dataset
 dataset.sex = patients.sex
+
+
+# Classify suicide events, creating numerator
+# Calculate age at death for determining suicide 
+age_at_death = patients.age_on(ons_deaths.date)
+
+suicide_concept = (
+    ons_deaths.underlying_cause_of_death.to_category(
+    suicide_codelist
+    )
+)
+
+# Age 10 and over, ICD-10 codes X60-X84 ‘deaths by suicide - intentional self-harm’ as the underlying cause.
+# Age 15 and over, codes Y10-Y34 ‘deaths by suicide – undetermined intent’ as the underlying cause  
+dataset.suicide_death = (
+    ons_deaths.date.is_after(dataset.index_date)
+    & ons_deaths.date.is_on_or_before(dataset.index_date + months(6))
+    & (
+        ((suicide_concept == "intentional") & (age_at_death >= 10))
+        | ((suicide_concept == "undetermined") & (age_at_death >= 15))
+    )
+)
+##############################
+# Classifying patient status at the end of the risk window
 
 # Add most recent antidepressant prescription date and type for each patient within the risk period
 last_antidepressant = (
@@ -178,7 +197,7 @@ non_suicide_death = (
 
 dataset.censored = registration_ended | non_suicide_death
 
-# Classify suicide events, creating numerator
+
 
          
 
