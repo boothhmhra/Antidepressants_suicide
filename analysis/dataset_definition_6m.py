@@ -95,8 +95,6 @@ alive_at_index = (
     | (dataset.death_date > dataset.index_date)
 )
 
-
-
 inclusion_criteria = aged_10_or_over & was_registered_for_12m_at_index & alive_at_index
 
 # function to create a dataset 
@@ -104,7 +102,6 @@ dataset.define_population(inclusion_criteria)
     
 # add patient sex to the dataset
 dataset.sex = patients.sex
-
 
 # Classify suicide events, creating numerator
 # Calculate age at death for determining suicide 
